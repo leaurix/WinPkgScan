@@ -1,6 +1,6 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 <#
-    Pester tests for Remove-OrphanedAppxFolders.ps1
+    Pester tests for "WinPkgScan delete"
 
     - Unit tests: run anywhere. Get-AppxPackage is mocked, and a fake
       Packages folder is built in Pester's TestDrive. Deletion is tested
@@ -18,8 +18,7 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:RepoRoot    = Split-Path -Parent $PSScriptRoot
-    $script:RemovePath  = Join-Path $RepoRoot 'Remove-OrphanedAppxFolders.ps1'
-    $script:ScanPath    = Join-Path $RepoRoot 'Find-OrphanedAppxFolders.ps1'
+    $script:WinPkgScan  = Join-Path $RepoRoot 'src/WinPkgScan.ps1'
     $script:OnWindows   = [Environment]::OSVersion.Platform -eq 'Win32NT'
     $script:SavedLocalAppData = $env:LOCALAPPDATA
 
@@ -38,7 +37,6 @@ BeforeAll {
     if (-not $realSid) {
         $env:WINPKGSCAN_TEST_SID = 'S-1-5-21-1000-2000-3000-1001'
     }
-    $script:RestorePath = Join-Path $RepoRoot 'Restore-OrphanedAppxFolders.ps1'
 
     $script:OrphanA   = 'Contoso.Old_abc123def4567'
     $script:OrphanB   = 'Fabrikam.Gone_8wekyb3d8bbwe'
@@ -109,7 +107,7 @@ BeforeAll {
         if (-not ($Params.ContainsKey('WhatIf') -or $Params.ContainsKey('Confirm') -or $Params.ContainsKey('Force'))) {
             $Params['Confirm'] = $false
         }
-        & $script:RemovePath @Params 6>&1 | Out-Null
+        & $script:WinPkgScan delete @Params 6>&1 | Out-Null
         $code = $LASTEXITCODE
         $log  = if (Test-Path -LiteralPath $script:LogPath) { @(Import-Csv -LiteralPath $script:LogPath) } else { @() }
         return [pscustomobject]@{ ExitCode = $code; Log = $log }
@@ -126,36 +124,18 @@ AfterAll {
     Remove-Item -Path Function:\global:Get-AppxProvisionedPackage -ErrorAction SilentlyContinue
 }
 
-Describe 'Remove script file' {
+Describe 'Delete command' {
 
-    It 'parses without syntax errors' {
-        $errors = $null
-        [void][System.Management.Automation.Language.Parser]::ParseFile($RemovePath, [ref]$null, [ref]$errors)
-        $errors | Should -BeNullOrEmpty
+    It 'has help, with -WhatIf and -Confirm' {
+        $help = & $WinPkgScan help delete | Out-String
+        $help | Should -Match 'Deletes the orphaned AppX folders'
+        $help | Should -Match '-WhatIf'
+        $help | Should -Match '-Confirm'
     }
 
-    It 'has comment-based help' {
-        (Get-Help $RemovePath).Synopsis | Should -Match 'Deletes the orphaned AppX folders'
-    }
-
-    It 'supports -WhatIf and -Confirm' {
-        $cmd = Get-Command $RemovePath
-        $cmd.Parameters.Keys | Should -Contain 'WhatIf'
-        $cmd.Parameters.Keys | Should -Contain 'Confirm'
-    }
-
-    It 'has the same version as the scanner (<File>)' -TestCases @(
-        @{ File = 'Remove-OrphanedAppxFolders.ps1' }, @{ File = 'Restore-OrphanedAppxFolders.ps1' }
-    ) {
-        param($File)
-        $pattern = '\$ScriptVersion\s*=\s*"(\d+\.\d+\.\d+)"'
-        $text    = Get-Content -LiteralPath (Join-Path $RepoRoot $File) -Raw
-        $ver     = [regex]::Match($text, $pattern).Groups[1].Value
-        $scanVer = [regex]::Match((Get-Content -LiteralPath $ScanPath -Raw), $pattern).Groups[1].Value
-        $helpVer = [regex]::Match($text, 'Version:\s*(\d+\.\d+\.\d+)').Groups[1].Value
-        $ver     | Should -Not -BeNullOrEmpty
-        $ver     | Should -Be $scanVer
-        $helpVer | Should -Be $scanVer
+    It 'rejects an option it does not have, with exit code 2' {
+        & $WinPkgScan delete -NoSuchOption 6>&1 | Out-Null
+        $LASTEXITCODE | Should -Be 2
     }
 }
 
@@ -589,7 +569,7 @@ Describe 'Removing (mocked AppX packages)' {
 
         It 'scans, marks one row, and deletes only that folder' {
             $report = Join-Path $WorkDir 'Orphaned-Appx-Packages.txt'
-            & $ScanPath -NoPause -Csv -ReportPath $report -ExcludeFile $EmptyExclude 6>&1 | Out-Null
+            & $WinPkgScan scan -NoPause -Csv -ReportPath $report -ExcludeFile $EmptyExclude 6>&1 | Out-Null
             $LASTEXITCODE | Should -Be 0
 
             $scanCsv = [System.IO.Path]::ChangeExtension($report, '.csv')
@@ -642,19 +622,4 @@ Describe 'Recycle Bin and batch files on Windows' -Tag 'Integration' -Skip:(-not
         $DirB | Should -Exist
     }
 
-    It 'WinPkgScan.bat scan saves a CSV and an HTML report' {
-        $report = Join-Path $WorkDir 'bat-scan.txt'
-        & (Join-Path $RepoRoot 'WinPkgScan.bat') scan -NoHistory -ReportPath $report | Out-Null
-        $LASTEXITCODE | Should -Be 0
-        [System.IO.Path]::ChangeExtension($report, '.csv') | Should -Exist
-        [System.IO.Path]::ChangeExtension($report, '.html') | Should -Exist
-    }
-
-    It 'deletes the folders marked in a CSV given to WinPkgScan.bat, as when it is dragged onto it' {
-        New-TestCsv -Marked $OrphanB
-        & (Join-Path $RepoRoot 'WinPkgScan.bat') $CsvPath -Permanent -Force -NoHistory -LogPath $LogPath | Out-Null
-        $LASTEXITCODE | Should -Be 0
-        $DirB | Should -Not -Exist
-        $DirA | Should -Exist
-    }
 }

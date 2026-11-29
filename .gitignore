@@ -1,17 +1,17 @@
-# Build and test output
+# Build output: the release zip, WinPkgScan.exe, the module and test results
 out/
 
-# Reports from local test runs
-Orphaned-Appx-Packages.txt
-Orphaned-Appx-Packages.csv
-
-# Downloaded zips
+# Downloads and local copies of release files
 *.zip
+*.exe
 
-# Other reports and logs from local runs
-Orphaned-Appx-Packages.html
+# Reports and logs from running WinPkgScan in this folder
+Orphaned-Appx-Packages.*
 WinPkgScan-marked*.csv
 WinPkgScan-DeleteLog-*.csv
 
-# Editor settings
+# Editor and system files
 .vscode/
+.idea/
+Thumbs.db
+desktop.ini

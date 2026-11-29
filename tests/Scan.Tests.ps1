@@ -1,6 +1,6 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 <#
-    Pester tests for Find-OrphanedAppxFolders.ps1
+    Pester tests for "WinPkgScan scan"
 
     - Unit tests: run anywhere (Windows, Linux, macOS). Get-AppxPackage is
       mocked and a fake Packages folder is built in Pester's TestDrive.
@@ -18,7 +18,7 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:RepoRoot   = Split-Path -Parent $PSScriptRoot
-    $script:ScriptPath = Join-Path $RepoRoot 'Find-OrphanedAppxFolders.ps1'
+    $script:ScriptPath = Join-Path $RepoRoot 'src/WinPkgScan.ps1'
 
     # Get-AppxPackage only exists on Windows. Pester can only mock a command
     # that exists, so add a stub where it is missing.
@@ -53,7 +53,7 @@ BeforeAll {
         if (-not $Params.ContainsKey('ExcludeFile')) { $Params['ExcludeFile'] = $script:EmptyExclude }
         if (-not $Params.ContainsKey('AdminChecks')) { $Params['AdminChecks'] = 'Off' }
         if (-not $Params.ContainsKey('NoHistory')) { $Params['NoHistory'] = $true }
-        & $script:ScriptPath @Params 6>&1 | Out-Null
+        & $script:ScriptPath scan @Params 6>&1 | Out-Null
         return $LASTEXITCODE
     }
 
@@ -96,13 +96,14 @@ Describe 'Script file' {
         $errors | Should -BeNullOrEmpty
     }
 
-    It 'has comment-based help' {
-        (Get-Help $ScriptPath).Synopsis | Should -Match 'leftover folders'
+    It 'has help for the scan command' {
+        (& $ScriptPath help scan | Out-String) | Should -Match 'leftover folders'
     }
 
     It 'has the same version in the help, the script and CHANGELOG.md' {
         $text       = Get-Content -LiteralPath $ScriptPath -Raw
         $helpVer    = [regex]::Match($text, 'Version:\s*(\d+\.\d+\.\d+)').Groups[1].Value
+        (& $ScriptPath version) | Should -Be "WinPkgScan $helpVer"
         $scriptVer  = [regex]::Match($text, '\$ScriptVersion\s*=\s*"(\d+\.\d+\.\d+)"').Groups[1].Value
         $changelog  = Get-Content -LiteralPath (Join-Path $RepoRoot 'CHANGELOG.md') -Raw
         $latestVer  = [regex]::Match($changelog, '## \[(\d+\.\d+\.\d+)\]').Groups[1].Value
@@ -404,6 +405,7 @@ Describe 'Scanning (mocked AppX packages)' {
 
         It 'does not ship a second exclude list next to the scripts' {
             Join-Path $RepoRoot 'WinPkgScan.exclude.txt' | Should -Not -Exist
+            Join-Path $RepoRoot 'src/WinPkgScan.exclude.txt' | Should -Not -Exist
         }
     }
 
@@ -447,7 +449,7 @@ Describe 'Scanning (mocked AppX packages)' {
     Context 'notifications for scheduled scans' {
 
         It 'announces every orphaned folder on the first scan' {
-            $out = @(& $ScriptPath -ReportPath $ReportPath -NoPause -ExcludeFile $EmptyExclude -AdminChecks Off -Notify 6>&1 |
+            $out = @(& $ScriptPath scan -ReportPath $ReportPath -NoPause -ExcludeFile $EmptyExclude -AdminChecks Off -Notify 6>&1 |
                 ForEach-Object { "$_" })
             $LASTEXITCODE | Should -Be 0
             ($out -match '^NOTIFY: ') | Should -Match 'found 2 leftover app folders'
@@ -455,7 +457,7 @@ Describe 'Scanning (mocked AppX packages)' {
 
         It 'says nothing when no orphaned folder is new' {
             Invoke-Scan @{ ReportPath = $ReportPath; NoHistory = $false } | Should -Be 0
-            $out = @(& $ScriptPath -ReportPath $ReportPath -NoPause -ExcludeFile $EmptyExclude -AdminChecks Off -Notify 6>&1 |
+            $out = @(& $ScriptPath scan -ReportPath $ReportPath -NoPause -ExcludeFile $EmptyExclude -AdminChecks Off -Notify 6>&1 |
                 ForEach-Object { "$_" })
             @($out -match '^NOTIFY: ')[0] | Should -Be 'NOTIFY: none (no new orphaned folders)'
         }
@@ -463,7 +465,7 @@ Describe 'Scanning (mocked AppX packages)' {
         It 'announces only the orphaned folders that are new since the last scan' {
             Invoke-Scan @{ ReportPath = $ReportPath; NoHistory = $false } | Should -Be 0
             New-PackageFolder -Name 'Brand.New_abc123def4567'
-            $out = @(& $ScriptPath -ReportPath $ReportPath -Csv -NoPause -ExcludeFile $EmptyExclude -AdminChecks Off -Notify 6>&1 |
+            $out = @(& $ScriptPath scan -ReportPath $ReportPath -Csv -NoPause -ExcludeFile $EmptyExclude -AdminChecks Off -Notify 6>&1 |
                 ForEach-Object { "$_" })
             $LASTEXITCODE | Should -Be 0
             $new = @(Import-Csv -LiteralPath $CsvPath | Where-Object New -eq 'Yes').FolderName
@@ -472,7 +474,7 @@ Describe 'Scanning (mocked AppX packages)' {
         }
 
         It 'stays quiet without -Notify' {
-            $out = @(& $ScriptPath -ReportPath $ReportPath -NoPause -ExcludeFile $EmptyExclude -AdminChecks Off -NoHistory 6>&1 |
+            $out = @(& $ScriptPath scan -ReportPath $ReportPath -NoPause -ExcludeFile $EmptyExclude -AdminChecks Off -NoHistory 6>&1 |
                 ForEach-Object { "$_" })
             @($out -match '^NOTIFY: ').Count | Should -Be 0
         }
@@ -481,7 +483,7 @@ Describe 'Scanning (mocked AppX packages)' {
     Context 'running from the app and from a prompt' {
 
         It 'prints a PROGRESS line for every folder with -ProgressLines' {
-            $out = @(& $ScriptPath -ReportPath $ReportPath -NoPause -ExcludeFile $EmptyExclude -AdminChecks Off -NoHistory -ProgressLines 6>&1 |
+            $out = @(& $ScriptPath scan -ReportPath $ReportPath -NoPause -ExcludeFile $EmptyExclude -AdminChecks Off -NoHistory -ProgressLines 6>&1 |
                 ForEach-Object { "$_" })
             $LASTEXITCODE | Should -Be 0
             $lines = @($out | Where-Object { $_ -match '^PROGRESS \d+/\d+ ' })
@@ -491,14 +493,14 @@ Describe 'Scanning (mocked AppX packages)' {
         }
 
         It 'prints no PROGRESS lines without -ProgressLines' {
-            $out = @(& $ScriptPath -ReportPath $ReportPath -NoPause -ExcludeFile $EmptyExclude -AdminChecks Off -NoHistory 6>&1 |
+            $out = @(& $ScriptPath scan -ReportPath $ReportPath -NoPause -ExcludeFile $EmptyExclude -AdminChecks Off -NoHistory 6>&1 |
                 ForEach-Object { "$_" })
             @($out | Where-Object { $_ -match '^PROGRESS ' }).Count | Should -Be 0
         }
 
         It 'does not wait for Enter when run from a PowerShell prompt, even without -NoPause' {
             # From a prompt, the PowerShell command line does not name the script.
-            $out = @(& $ScriptPath -ReportPath $ReportPath -ExcludeFile $EmptyExclude -AdminChecks Off -NoHistory 6>&1 |
+            $out = @(& $ScriptPath scan -ReportPath $ReportPath -ExcludeFile $EmptyExclude -AdminChecks Off -NoHistory 6>&1 |
                 ForEach-Object { "$_" })
             $LASTEXITCODE | Should -Be 0
             ($out -join "`n") | Should -Not -Match 'Press Enter'
@@ -624,13 +626,11 @@ Describe 'Real Windows run' -Tag 'Integration' -Skip:(-not $HasPackages) {
         $count | Should -BeGreaterThan 0
     }
 
-    It 'runs through WinPkgScan.bat scan' {
-        $report = Join-Path $TestDrive 'bat.txt'
-        $bat    = Join-Path $RepoRoot 'WinPkgScan.bat'
-        # Call the .bat directly. PowerShell runs it through cmd.exe and
-        # quotes the arguments correctly.
-        & $bat scan -NoHistory -ReportPath $report | Out-Null
+    It 'runs as its own PowerShell process, as the app and the scheduled scan run it' {
+        $report = Join-Path $TestDrive 'own process.txt'
+        $shell  = (Get-Process -Id $PID).Path
+        & $shell -NoProfile -ExecutionPolicy Bypass -File $ScriptPath scan -Csv -NoHistory -NoPause -ReportPath $report | Out-Null
         $LASTEXITCODE | Should -Be 0
-        $report | Should -Exist
+        [System.IO.Path]::ChangeExtension($report, '.csv') | Should -Exist
     }
 }

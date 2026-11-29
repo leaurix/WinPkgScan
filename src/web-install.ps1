@@ -1,11 +1,11 @@
 # WinPkgScan web installer
 #
 # Downloads the latest WinPkgScan release from GitHub, checks its SHA256
-# checksum, and runs Install.ps1 from it. The app is installed for you with
-# Start menu and desktop shortcuts. No administrator rights are needed.
+# checksum, and runs "WinPkgScan install" from it. The app is installed for
+# you with Start menu and desktop shortcuts. No administrator rights needed.
 #
 # In PowerShell:
-#   irm https://raw.githubusercontent.com/leaurix/WinPkgScan/main/web-install.ps1 | iex
+#   irm https://raw.githubusercontent.com/leaurix/WinPkgScan/main/src/web-install.ps1 | iex
 #
 # Run it again to update. Nothing is installed if the checksum does not match.
 
@@ -14,7 +14,7 @@ function Install-WinPkgScanFromWeb {
     param(
         [string]$Repository = 'leaurix/WinPkgScan',
 
-        # Options for Install.ps1, e.g. @{ NoDesktopShortcut = $true }.
+        # Options for "WinPkgScan install", e.g. @{ NoDesktopShortcut = $true }.
         [hashtable]$InstallArguments = @{ Launch = $true },
 
         [string]$WorkFolder = (Join-Path ([System.IO.Path]::GetTempPath()) ('WinPkgScan-' + [guid]::NewGuid().ToString('N')))
@@ -55,15 +55,15 @@ function Install-WinPkgScanFromWeb {
 
         $files = Join-Path $WorkFolder 'files'
         Expand-Archive -LiteralPath $zip -DestinationPath $files -Force
-        $installer = Join-Path $files 'Install.ps1'
-        if (-not (Test-Path -LiteralPath $installer)) { throw 'Install.ps1 is missing from the release. Nothing was installed.' }
+        $installer = Join-Path $files 'WinPkgScan.ps1'
+        if (-not (Test-Path -LiteralPath $installer)) { throw 'WinPkgScan.ps1 is missing from the release. Nothing was installed.' }
         if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
             Get-ChildItem -LiteralPath $files -File | Unblock-File
         }
 
         # Run the installer in its own PowerShell, so it works whatever the
         # execution policy of this window is.
-        $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-NoPause')
+        $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, 'install', '-NoPause')
         foreach ($name in $InstallArguments.Keys) {
             $value = $InstallArguments[$name]
             if ($value -is [bool] -or $value -is [System.Management.Automation.SwitchParameter]) {
@@ -76,7 +76,7 @@ function Install-WinPkgScanFromWeb {
         }
         $exe = (Get-Process -Id $PID).Path
         & $exe @arguments
-        if ($LASTEXITCODE -ne 0) { throw "Install.ps1 did not finish (exit code $LASTEXITCODE)." }
+        if ($LASTEXITCODE -ne 0) { throw "The install did not finish (exit code $LASTEXITCODE)." }
     }
     finally {
         Remove-Item -LiteralPath $WorkFolder -Recurse -Force -ErrorAction SilentlyContinue

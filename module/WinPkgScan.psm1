@@ -1,75 +1,38 @@
 # WinPkgScan module.
 #
-# Each command runs the WinPkgScan script of the same name that ships in
-# this module folder, so it behaves exactly like the script in the release
-# zip, with the same options and help:
+# One command runs WinPkgScan.ps1, which ships in this module folder:
 #
-#   Find-OrphanedAppxFolders      scan (read-only)
-#   Remove-OrphanedAppxFolders    remove the folders marked in the CSV
-#   Restore-OrphanedAppxFolders   put removed folders back from the Recycle Bin
-#   Install-WinPkgScan            add Start menu and desktop shortcuts to the app
-#   Register-WinPkgScanSchedule   turn the scheduled scan on or off
-#   Start-WinPkgScanApp           open the app
+#   WinPkgScan                    open the app
+#   WinPkgScan scan -Csv -Html    scan (read-only)
+#   WinPkgScan delete -WhatIf     preview removing the marked folders
+#   WinPkgScan help scan          every option of a command
 #
-# Get-Help <command> -Full shows every option.
+# Invoke-WinPkgScan is the full name; WinPkgScan is its alias.
 
-$ModuleFolder = $PSScriptRoot
+$WinPkgScanScript = Join-Path $PSScriptRoot 'WinPkgScan.ps1'
 
-$ScriptCommands = [ordered]@{
-    'Find-OrphanedAppxFolders'    = 'Find-OrphanedAppxFolders.ps1'
-    'Remove-OrphanedAppxFolders'  = 'Remove-OrphanedAppxFolders.ps1'
-    'Restore-OrphanedAppxFolders' = 'Restore-OrphanedAppxFolders.ps1'
-    'Install-WinPkgScan'          = 'Install.ps1'
-    'Register-WinPkgScanSchedule' = 'Register-WinPkgScanSchedule.ps1'
-}
-
-# Build a small function for each script, with the script's own help and
-# parameters, that runs the script. Running it as a script (not as the
-# function body) keeps "exit" inside the script, so it never closes your
-# PowerShell window.
-foreach ($commandName in $ScriptCommands.Keys) {
-    $scriptPath = Join-Path $ModuleFolder $ScriptCommands[$commandName]
-    $tokens = $null
-    $parseErrors = $null
-    $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$parseErrors)
-    if ($parseErrors) { throw "WinPkgScan: $scriptPath could not be read: $($parseErrors[0].Message)" }
-    $helpText  = @($tokens | Where-Object { $_.Kind -eq 'Comment' -and $_.Text.StartsWith('<#') } | Select-Object -First 1)[0].Text
-    $attribute = (@($ast.ParamBlock.Attributes) | ForEach-Object { $_.Extent.Text }) -join "`n"
-    $definition = @(
-        "function $commandName {"
-        $helpText
-        $attribute
-        $ast.ParamBlock.Extent.Text
-        "& '$($scriptPath.Replace("'", "''"))' @PSBoundParameters"
-        '}'
-    ) -join "`n"
-    . ([scriptblock]::Create($definition))
-}
-
-function Start-WinPkgScanApp {
+function Invoke-WinPkgScan {
     <#
     .SYNOPSIS
-        Opens the WinPkgScan app in its own window.
+        Runs WinPkgScan: the app, or a command such as scan, delete, restore,
+        schedule, install or uninstall.
 
     .DESCRIPTION
-        Starts WinPkgScan-App.ps1 in a new Windows PowerShell process, so this
-        prompt stays free. Needs Windows.
+        Finds leftover app folders of removed Microsoft Store apps in
+        %LOCALAPPDATA%\Packages, and safely removes the ones you choose.
+        Run "WinPkgScan help" for the commands and "WinPkgScan help <command>"
+        for every option of one.
 
     .EXAMPLE
-        Start-WinPkgScanApp
+        WinPkgScan scan -Csv -Html -Open
+
+    .EXAMPLE
+        WinPkgScan delete -WhatIf
     #>
-    [CmdletBinding(SupportsShouldProcess = $true)]
-    param()
-    $app = Join-Path $ModuleFolder 'WinPkgScan-App.ps1'
-    $exe = 'powershell.exe'
-    if ($env:SystemRoot) {
-        $full = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        if (Test-Path -LiteralPath $full) { $exe = $full }
-    }
-    if ($PSCmdlet.ShouldProcess($app, 'Start the WinPkgScan app')) {
-        Start-Process -FilePath $exe -WindowStyle Hidden -ArgumentList (
-            '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $app + '"')
-    }
+    # The script runs as a script, so its "exit" never closes this window.
+    & $WinPkgScanScript @args
 }
 
-Export-ModuleMember -Function @(@($ScriptCommands.Keys) + 'Start-WinPkgScanApp')
+Set-Alias -Name WinPkgScan -Value Invoke-WinPkgScan
+
+Export-ModuleMember -Function 'Invoke-WinPkgScan' -Alias 'WinPkgScan'

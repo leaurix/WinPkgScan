@@ -3,6 +3,37 @@
 All notable changes to this project are listed here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-11-23
+
+Everything is now one program: `WinPkgScan.exe`, or `WinPkgScan.ps1` for PowerShell. The old scripts and `.bat` files are gone, so scripts or shortcuts that call them need the new commands below.
+
+### Added
+- **WinPkgScan.exe:** the whole tool in one file, built from `WinPkgScan.ps1` with PS2EXE. Double-click it to open the app, or run a command from a terminal. It is not code-signed, so Windows SmartScreen may warn the first time.
+- **Commands** in place of the separate scripts:
+  - `WinPkgScan` opens the app.
+  - `WinPkgScan scan` (was `Find-OrphanedAppxFolders.ps1`).
+  - `WinPkgScan delete` (was `Remove-OrphanedAppxFolders.ps1`).
+  - `WinPkgScan restore` (was `Restore-OrphanedAppxFolders.ps1`).
+  - `WinPkgScan schedule` (was `Register-WinPkgScanSchedule.ps1`).
+  - `WinPkgScan install` and `WinPkgScan uninstall` (was `Install.ps1`).
+  - `WinPkgScan help`, `WinPkgScan help <command>` and `WinPkgScan version`.
+- The release has `WinPkgScan.exe` on its own as well as in the zip.
+- Tests for the commands, and for `WinPkgScan.exe` on Windows when it was built.
+
+### Changed
+- The repository is sorted into folders: `src` (the program and the web installer), `module`, `build`, `tests` and `assets`.
+- The one-line installer moved to `src/web-install.ps1`:
+  `irm https://raw.githubusercontent.com/leaurix/WinPkgScan/main/src/web-install.ps1 | iex`
+- The PowerShell Gallery module has one command, `Invoke-WinPkgScan`, with the alias `WinPkgScan`, in place of the six it had.
+- Shortcuts, the Settings > Apps entry and the scheduled scan run the new commands. Installing over version 1 removes the old scripts and `.bat` files, and moves the shortcuts and scheduled scan to the new commands.
+- `.gitattributes` and `.gitignore` were redone: PowerShell files keep CRLF line endings, text files LF, and images and the `.exe` are binary.
+
+### Removed
+- `Find-OrphanedAppxFolders.ps1`, `Remove-OrphanedAppxFolders.ps1`, `Restore-OrphanedAppxFolders.ps1`, `Register-WinPkgScanSchedule.ps1`, `WinPkgScan-App.ps1` and `Install.ps1`: they are commands of `WinPkgScan` now.
+- `WinPkgScan.bat`, `WinPkgScan-App.bat` and `Install.bat`, with the numbered menu and dragging a CSV onto the `.bat`. Use the app, or `WinPkgScan delete -CsvPath <file>`.
+- The `docs` folder: its images are in `assets`.
+- Unused code: history helpers the app and the restore script never called, and two unused control names in the app.
+
 ## [1.9.0] - 2026-11-06
 
 ### Added

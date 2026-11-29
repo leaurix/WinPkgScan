@@ -5,26 +5,27 @@
 
 Finds leftover app folders in `%LOCALAPPDATA%\Packages` whose app is no longer installed for the current Windows user, and lets you remove the ones you choose, safely.
 
-- **The scanner is read-only.** It lists each folder with its size and last-modified date, and saves a text report, a CSV and an HTML report to your Desktop.
-- **You choose what goes.** Tick folders in the HTML report, or mark them in the CSV.
-- **The remover re-checks every folder,** moves it to the Recycle Bin, and logs what it did.
+- **Scanning is read-only.** Each folder is listed with its size and last-modified date, in a text report, a CSV and an HTML report.
+- **You choose what goes.** Tick folders in the app or the HTML report, or mark them in the CSV.
+- **Every marked folder is checked again,** moved to the Recycle Bin, and logged.
 - **Restore puts them back** from the Recycle Bin, using that log.
-- **The WinPkgScan app** does all of this in one window. It names each app, says which folders are likely safe to remove, can scan on a schedule and tells you when new leftovers appear.
+- **The app** does all of this in one window. It names each app, says which folders are likely safe to remove, can scan on a schedule and tells you when new leftovers appear.
 
-![HTML report](docs/report.png)
+Everything is in one program: `WinPkgScan.exe`, or `WinPkgScan.ps1` for PowerShell.
+
+![HTML report](assets/report.png)
 
 ## Download
 
-1. Download `WinPkgScan-vX.Y.Z.zip` from the [latest release](https://github.com/leaurix/WinPkgScan/releases/latest).
-2. Right-click the zip > **Properties** > tick **Unblock** > **OK**. This stops Windows from warning about files downloaded from the internet.
-3. Extract it and double-click `Install.bat`. It installs the app with a **WinPkgScan** shortcut in the Start menu and on the desktop, and starts it. See [Installing](#installing).
+1. Download `WinPkgScan.exe` from the [latest release](https://github.com/leaurix/WinPkgScan/releases/latest).
+2. Double-click it to open the app. To install it with Start menu and desktop shortcuts, see [Installing](#installing).
 
-To use it without installing, double-click `WinPkgScan-App.bat` for the app, or `WinPkgScan.bat` for the menu.
+`WinPkgScan.exe` is not code-signed, so Windows SmartScreen may say it "protected your PC" the first time. Click **More info** > **Run anyway**. If you prefer to see the code you run, use `WinPkgScan.ps1` from the zip or the one-line install below: it is the same program as a PowerShell script.
 
-Optional: check the download is intact. The hash must match the `.sha256` file on the release page.
+The release also has `WinPkgScan-vX.Y.Z.zip` with `WinPkgScan.exe`, `WinPkgScan.ps1`, the icon, README and LICENSE. Right-click the zip > **Properties** > tick **Unblock** > **OK** before extracting it. To check the zip is intact, the hash must match the `.sha256` file on the release page:
 
 ```powershell
-Get-FileHash .\WinPkgScan-v1.9.0.zip -Algorithm SHA256
+Get-FileHash .\WinPkgScan-v2.0.0.zip -Algorithm SHA256
 ```
 
 ### In one line
@@ -32,32 +33,64 @@ Get-FileHash .\WinPkgScan-v1.9.0.zip -Algorithm SHA256
 Paste this into PowerShell. It downloads the latest release, checks its SHA256 checksum, installs it and starts the app. Run it again to update.
 
 ```powershell
-irm https://raw.githubusercontent.com/leaurix/WinPkgScan/main/web-install.ps1 | iex
+irm https://raw.githubusercontent.com/leaurix/WinPkgScan/main/src/web-install.ps1 | iex
 ```
 
-Nothing is installed if the checksum does not match. You can read [web-install.ps1](web-install.ps1) first.
+Nothing is installed if the checksum does not match. You can read [web-install.ps1](src/web-install.ps1) first.
 
 ### From the PowerShell Gallery
 
 ```powershell
 Install-Module WinPkgScan -Scope CurrentUser
 
-Start-WinPkgScanApp                          # open the app
-Find-OrphanedAppxFolders -Csv -Html -Open    # scan from the prompt
-Install-WinPkgScan                           # add the Start menu and desktop shortcuts
-Register-WinPkgScanSchedule -Frequency Weekly   # scan every Sunday at 19:00
-Update-Module WinPkgScan                     # update later
+WinPkgScan                          # open the app
+WinPkgScan scan -Csv -Html -Open    # scan from the prompt
+WinPkgScan install                  # add the Start menu and desktop shortcuts
+WinPkgScan help scan                # every option of a command
+Update-Module WinPkgScan            # update later
 ```
 
-If PowerShell asks to install the NuGet provider or to trust PSGallery, answer `Y`. The commands are the scripts below, with the same options. `Get-Help Find-OrphanedAppxFolders -Full` shows them all.
+If PowerShell asks to install the NuGet provider or to trust PSGallery, answer `Y`. `Invoke-WinPkgScan` is the full name of the `WinPkgScan` command.
 
 ## Why
 
 When a Microsoft Store (AppX/MSIX) app is removed, its data folder in `AppData\Local\Packages` is sometimes left behind. Over time these folders can take up significant disk space. WinPkgScan finds them and lets you clean them up safely.
 
+## Commands
+
+Run `WinPkgScan` with no command to open the app, or give it a command:
+
+| Command | What it does |
+|---|---|
+| `WinPkgScan` | Opens the app. |
+| `WinPkgScan scan` | Scans for leftover folders (read-only). |
+| `WinPkgScan delete` | Removes the folders marked in the CSV (Recycle Bin, checked again first). |
+| `WinPkgScan restore` | Puts removed folders back from the Recycle Bin. |
+| `WinPkgScan schedule` | Turns the scheduled scan on or off. |
+| `WinPkgScan install` | Installs it with Start menu and desktop shortcuts. |
+| `WinPkgScan uninstall` | Removes it again. |
+| `WinPkgScan help <command>` | Shows every option of a command. |
+| `WinPkgScan version` | Shows the version. |
+
+How to run them, in PowerShell, from the folder with the file:
+
+```powershell
+.\WinPkgScan.exe scan -Csv -Html -Open
+```
+
+Or with the script:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\WinPkgScan.ps1 scan -Csv -Html -Open
+```
+
+`-ExecutionPolicy Bypass` applies to this run only and does not change your system settings. The examples below write just `WinPkgScan`: use whichever of the two you have, or the module command.
+
+Exit codes: `0` on success, `1` on an error, `2` for an unknown command or option.
+
 ## The app
 
-Start **WinPkgScan** from the Start menu (after `Install.bat`), or double-click `WinPkgScan-App.bat`.
+Start **WinPkgScan** from the Start menu (after installing), or double-click `WinPkgScan.exe`.
 
 1. **Scan** (or press F5), or **Scan as administrator** for the extra checks. The bar at the bottom shows how many folders have been scanned.
 2. The cards show orphaned folders, how many are **likely safe to remove**, folders **new since the last scan**, Windows components, and the space freed with WinPkgScan so far.
@@ -73,7 +106,7 @@ Start **WinPkgScan** from the Start menu (after `Install.bat`), or double-click 
 
 When a new version is out, an **Update** button appears at the top. It opens the download page.
 
-The app runs the same scripts as the menu, so the results and the safety checks are the same. It keeps its own scan, logs and report in `%LOCALAPPDATA%\WinPkgScan\app` and does not touch the files on your Desktop. **Open HTML report** opens the app's report.
+The app runs the same commands as the command line, so the results and the safety checks are the same. It keeps its own scan, logs and report in `%LOCALAPPDATA%\WinPkgScan\app` and does not touch the files on your Desktop. **Open HTML report** opens the app's report.
 
 ### Settings
 
@@ -86,11 +119,11 @@ The app runs the same scripts as the menu, so the results and the safety checks 
 | **Check for new versions** | Asks GitHub once a day whether a newer release is out. Nothing is downloaded. |
 | **Exclude list** | Folders matching a line are left out of scans and never removed. |
 
-Settings are saved in `%LOCALAPPDATA%\WinPkgScan\settings.json`, and the exclude list in `%LOCALAPPDATA%\WinPkgScan\exclude.txt`. The scripts read that exclude list too, so it applies everywhere.
+Settings are saved in `%LOCALAPPDATA%\WinPkgScan\settings.json`, and the exclude list in `%LOCALAPPDATA%\WinPkgScan\exclude.txt`. Every command reads that exclude list too, so it applies everywhere.
 
 ### History
 
-The **History** tab lists every scan, removal and restore, with the totals and a chart of the space freed over time. It reads the [scan history](#scan-history), so runs from the menu and the scripts are included.
+The **History** tab lists every scan, removal and restore, with the totals and a chart of the space freed over time. It reads the [scan history](#scan-history), so runs from the command line are included.
 
 To undo any earlier delete, select it and click **Restore selected delete**. Folders that are still in the Recycle Bin go back where they were.
 
@@ -99,62 +132,48 @@ To undo any earlier delete, select it and click **Restore selected delete**. Fol
 WinPkgScan can scan by itself, daily or weekly, while you are signed in. Turn it on in the app's **Settings**, or:
 
 ```powershell
-.\Register-WinPkgScanSchedule.ps1 -Frequency Weekly -Day Sunday -Time 19:00
-.\Register-WinPkgScanSchedule.ps1 -Show          # what is scheduled, and the next scan
-.\Register-WinPkgScanSchedule.ps1 -Frequency Off
+WinPkgScan schedule -Frequency Weekly -Day Sunday -Time 19:00
+WinPkgScan schedule -Show          # what is scheduled, and the next scan
+WinPkgScan schedule -Frequency Off
 ```
 
 - The scan is read-only. It never removes anything.
 - When it finds orphaned folders that were not there at the last scan, you get a Windows notification. Click it to open the HTML report, or open the app to review them.
 - If the computer is off at that time, the scan runs as soon as possible afterwards.
-- It uses the scripts in the folder you scheduled it from. After moving that folder, schedule it again. Uninstalling removes it.
+- It runs WinPkgScan from the folder you scheduled it from. After moving that folder, schedule it again. Uninstalling removes it.
 - No administrator rights are needed. It is a normal task in Task Scheduler, named **WinPkgScan scheduled scan**.
 
 ## Installing
 
-`Install.bat` installs WinPkgScan for you only. No administrator rights are needed.
+`WinPkgScan install` installs WinPkgScan for you only. No administrator rights are needed.
 
 - Copies the files to `%LOCALAPPDATA%\Programs\WinPkgScan`.
 - Adds a **WinPkgScan** shortcut to the Start menu and the desktop.
 - Adds WinPkgScan to **Settings > Apps**, so you can uninstall it there.
 
-To update, run `Install.bat` from a newer download, or the [one-line install](#in-one-line) again. Files from older versions are removed.
+To update, run `install` from a newer download, or the [one-line install](#in-one-line) again. Files from older versions are removed, and a scheduled scan from version 1 is moved to the new version.
 
-```bat
-Install.bat                       :: install or update, then start the app
-Install.bat -NoDesktopShortcut    :: Start menu shortcut only
-Install.bat -Uninstall            :: remove it (or use Settings > Apps)
-Install.bat -Uninstall -RemoveData
+```powershell
+WinPkgScan install                       # install or update
+WinPkgScan install -Launch               # then start the app
+WinPkgScan install -NoDesktopShortcut    # Start menu shortcut only
+WinPkgScan uninstall                     # remove it (or use Settings > Apps)
+WinPkgScan uninstall -RemoveData
 ```
 
 Uninstalling removes only the WinPkgScan files, the shortcuts, the Settings entry and the scheduled scan. Your history, settings and exclude list in `%LOCALAPPDATA%\WinPkgScan` are kept unless you add `-RemoveData`. `-WhatIf` shows what would happen, and `-InstallPath` installs somewhere else.
 
-## Quick start (menu)
+## Quick start (command line)
 
-Double-click `WinPkgScan.bat` and use the menu:
-
-```
-  1  Scan and open the HTML report
-  2  Scan as administrator - extra checks
-  3  Open the last HTML report
-  4  Preview delete - changes nothing
-  5  Delete marked folders - Recycle Bin, asks before each one
-  6  Restore folders from the last delete
-  7  Edit exclusions
-  8  Help - README
-  9  Open the WinPkgScan app
-  0  Exit
-```
-
-1. **Scan (1):** saves the report, CSV and HTML to your Desktop and opens the HTML report.
+1. **Scan:** `WinPkgScan scan -Csv -Html -Open` saves the report, CSV and HTML to your Desktop and opens the HTML report.
 2. **Mark:** in the HTML report, tick the orphaned folders to remove and click **Save marked CSV**. It goes to your Downloads folder.
-3. **Preview (4):** shows what would be removed. Nothing is changed.
-4. **Delete (5):** answer `Y` for each folder, or `A` for all. Folders go to the Recycle Bin.
-5. **Undo (6):** puts the folders from the last delete back.
+3. **Preview:** `WinPkgScan delete -WhatIf` shows what would be removed. Nothing is changed.
+4. **Delete:** `WinPkgScan delete`. Answer `Y` for each folder, or `A` for all. Folders go to the Recycle Bin.
+5. **Undo:** `WinPkgScan restore` puts the folders from the last delete back.
 
-Prefer Excel? Open `Orphaned-Appx-Packages.csv` from the Desktop, type `Yes` in the **Delete** column, save it as CSV and close Excel. The remover uses whichever marked file is newest. You can also drag a marked CSV onto `WinPkgScan.bat` to remove its folders.
+Prefer Excel? Open `Orphaned-Appx-Packages.csv` from the Desktop, type `Yes` in the **Delete** column, save it as CSV and close Excel. `delete` uses whichever marked file is newest.
 
-## How the scanner works
+## How scanning works
 
 1. Reads every package registered for the current user (`Get-AppxPackage`, all package types).
 2. Lists every folder in `%LOCALAPPDATA%\Packages`.
@@ -162,7 +181,7 @@ Prefer Excel? Open `Orphaned-Appx-Packages.csv` from the Desktop, type `Yes` in 
 4. Leaves out folders matching your exclude patterns.
 5. Sorts the remaining folders into three groups:
    - **Orphaned package folders:** named like a package (`Name_` plus a 13-character publisher ID) but not registered. These are the main cleanup candidates.
-   - **Windows components (keep):** from the Windows publisher (`_cw5n1h2txyewy`) or `windows_ie_ac_*`. Shown so you can see them. The remover will not delete them.
+   - **Windows components (keep):** from the Windows publisher (`_cw5n1h2txyewy`) or `windows_ie_ac_*`. Shown so you can see them. `delete` will not remove them.
    - **Other folders:** not named like a package. Often used by Windows. Listed separately for review.
 6. Calculates each folder's size and last-modified date (newest file inside it), and sorts each group largest first.
 7. Works out the app name and publisher from the folder name, and gives each folder advice: **Likely safe**, **Check first** or **Keep**.
@@ -175,72 +194,22 @@ Each scan is remembered in `%LOCALAPPDATA%\WinPkgScan\history.json` (the last 50
 - Folders found now that were not there last time are **new**: `New` is `Yes` in the CSV, they get a **New** badge in the HTML report, and the summary says how many.
 - Every removal adds to **Freed with WinPkgScan**, and every restore takes away from it.
 
-Use `-NoHistory` on any script to leave the history untouched. Delete the file to start again.
+Use `-NoHistory` on any command to leave the history untouched. Delete the file to start again.
 
 ### Administrator checks
 
-Run the scan as administrator (menu option 2) for two extra checks:
+Run the scan as administrator for two extra checks:
 
 - **Unfinished registrations:** apps that Windows still has registered to you in an unfinished state, such as staged or pending, are kept out of the results. A normal scan cannot see these.
 - **Notes:** each folder gets notes such as **Provisioned (Windows may reinstall it)** or **Installed for 2 other users**. These help you decide. They do not block removal, because a folder in your profile is only used by you.
 
 They run automatically when the scan runs as administrator. Use `-AdminChecks Off` to skip them, or `-AdminChecks On` to try them anyway. If they fail, the scan carries on with a warning.
 
-## Requirements
-
-- Windows 10 or 11
-- Windows PowerShell 5.1 (built in) or PowerShell 7+
-- No administrator rights needed (they add the extra checks above)
-
-## Files
-
-| File | Purpose |
-|---|---|
-| `Install.bat` | **Start here.** Installs the app with Start menu and desktop shortcuts. |
-| `WinPkgScan-App.bat` | Opens the WinPkgScan app without installing. |
-| `WinPkgScan.bat` | Menu for scan, report, preview, delete, restore and exclusions. Drag a marked CSV onto it to remove those folders. |
-| `WinPkgScan-App.ps1` | The app (Windows window on top of the scripts) |
-| `Install.ps1` | The installer and uninstaller |
-| `WinPkgScan.ico` | The app icon |
-| `Find-OrphanedAppxFolders.ps1` | The scanner (read-only) |
-| `Remove-OrphanedAppxFolders.ps1` | The remover |
-| `Restore-OrphanedAppxFolders.ps1` | Puts removed folders back from the Recycle Bin |
-| `Register-WinPkgScanSchedule.ps1` | Turns the scheduled scan on or off |
-
-Keep these files in the same folder. `web-install.ps1` is the one-line installer, and the other files (`tests/`, `docs/`, `module/`, `build.ps1`, `.github/`) are only for development.
-
-`Run-Scan.bat`, `Run-Scan-Unattended.bat` and `Run-Delete.bat` were removed in 1.9.0: `WinPkgScan.bat` does the same. `WinPkgScan.exclude.txt` is no longer shipped: your exclude list is `%LOCALAPPDATA%\WinPkgScan\exclude.txt`.
-
-### Direct commands
-
-`WinPkgScan.bat` also runs single steps without the menu or pauses, for scripts and Task Scheduler. Extra options are passed to the script:
-
-```bat
-WinPkgScan.bat scan                     :: scan, saves CSV and HTML
-WinPkgScan.bat preview                  :: what would be removed
-WinPkgScan.bat delete -Force            :: remove marked folders, no prompts
-WinPkgScan.bat restore -Name "Contoso.*"
-WinPkgScan.bat schedule -Frequency Weekly
-WinPkgScan.bat "C:\Temp\marked.csv"     :: remove the folders marked in this file
-```
-
-## Scanner usage
-
-**Easiest:** the app, or menu option 1.
-
-**From PowerShell:** open PowerShell in the script's folder and run:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\Find-OrphanedAppxFolders.ps1 -Csv -Html -Open
-```
-
-`-ExecutionPolicy Bypass` applies to this run only and does not change your system settings.
-
-### Scanner options
+### Scan options
 
 | Parameter | Description |
 |---|---|
-| `-NoPause` | Never wait for Enter at the end. Without it, the script only waits when it opened its own window (a batch file or "Run with PowerShell"), never at a PowerShell prompt. |
+| `-NoPause` | Never wait for Enter at the end. Without it, WinPkgScan only waits when it opened its own window, never in an open PowerShell or Command Prompt window. |
 | `-ReportPath <path>` | Save the report to a custom location instead of the Desktop. |
 | `-Csv` | Also save the results as a CSV next to the report. |
 | `-Html` | Also save the HTML report next to the report. |
@@ -252,9 +221,7 @@ powershell -ExecutionPolicy Bypass -File .\Find-OrphanedAppxFolders.ps1 -Csv -Ht
 | `-Notify` | Show a Windows notification when new orphaned folders are found. Used by the scheduled scan. |
 | `-ProgressLines` | Print `PROGRESS n/total name` for each folder. Used by the app. |
 
-`WinPkgScan.bat scan` adds `-Csv` and `-Html` itself.
-
-### Scanner output
+### Scan output
 
 - **Console:** summary counts and sizes for each group, plus a table per group (folder, app, size, last modified, advice, notes).
 - **Report file:** `Orphaned-Appx-Packages.txt` on your Desktop (OneDrive-redirected Desktops are detected), or the path given in `-ReportPath`.
@@ -276,7 +243,7 @@ Notes         : Provisioned (Windows may reinstall it)
 
 ## Excluding folders
 
-To keep a folder out of the results for good, right-click it in the app and choose **Exclude this folder**, or add its name to your exclude list: in the app's **Settings**, or with menu option 7. The list is `%LOCALAPPDATA%\WinPkgScan\exclude.txt`:
+To keep a folder out of the results for good, right-click it in the app and choose **Exclude this folder**, or add its name to your exclude list in the app's **Settings**. The list is `%LOCALAPPDATA%\WinPkgScan\exclude.txt`:
 
 ```text
 # Lines starting with # are ignored
@@ -285,18 +252,19 @@ Contoso.*
 *Teams*
 ```
 
-`*` matches anything and `?` matches one character. Matching ignores upper and lower case. The remover reads the same lists, so excluded folders are never deleted, even if marked. For a one-off run, use `-Exclude` instead.
+`*` matches anything and `?` matches one character. Matching ignores upper and lower case. `delete` reads the same list, so excluded folders are never removed, even if marked. For a one-off run, use `-Exclude` instead.
 
 ## Removing folders
 
-Mark folders in the HTML report (**Save marked CSV**) or in the CSV (type `Yes` in the **Delete** column; `Y`, `True`, `1` and `X` also work). Then use menu option 5, drag the CSV onto `WinPkgScan.bat`, or:
+Mark folders in the HTML report (**Save marked CSV**) or in the CSV (type `Yes` in the **Delete** column; `Y`, `True`, `1` and `X` also work). Then:
 
 ```powershell
-.\Remove-OrphanedAppxFolders.ps1 -WhatIf     # preview only
-.\Remove-OrphanedAppxFolders.ps1             # Recycle Bin, asks before each folder
+WinPkgScan delete -WhatIf                          # preview only
+WinPkgScan delete                                  # Recycle Bin, asks before each folder
+WinPkgScan delete -CsvPath "C:\Temp\marked.csv"    # use this file
 ```
 
-**Which file is used:** without `-CsvPath`, the remover takes the newest of `Orphaned-Appx-Packages.csv` and `WinPkgScan-marked*.csv` on your Desktop and in your Downloads folder, and shows which one. CSV files saved by browsers, PowerShell or Excel (any encoding, `,` or `;` separator) are all read correctly.
+**Which file is used:** without `-CsvPath`, `delete` takes the newest of `Orphaned-Appx-Packages.csv` and `WinPkgScan-marked*.csv` on your Desktop and in your Downloads folder, and shows which one. CSV files saved by browsers, PowerShell or Excel (any encoding, `,` or `;` separator) are all read correctly.
 
 ### Safety checks
 
@@ -312,7 +280,7 @@ Every marked folder is checked again just before it is removed. It is **skipped*
 
 If the list of installed packages cannot be read, nothing is removed.
 
-### Remover options
+### Delete options
 
 | Parameter | Description |
 |---|---|
@@ -331,20 +299,18 @@ If the list of installed packages cannot be read, nothing is removed.
 | `-NoHistory` | Do not add this run to the scan history. |
 | `-NoPause` | Never wait for Enter at the end. |
 
-### Remover output
+### Delete output
 
 - **Console:** one line per marked folder (`Recycled`, `Deleted`, `WhatIf`, `Skipped` or `Failed`, with the reason), then a summary with the space freed.
-- **Log CSV:** columns `Time`, `Action`, `FolderName`, `SizeMB`, `FullPath`, `Reason`. Restore reads this file.
+- **Log CSV:** columns `Time`, `Action`, `FolderName`, `SizeMB`, `FullPath`, `Reason`. `restore` reads this file.
 - **Exit code:** `0` if nothing failed (skipped folders are not failures), `1` on an error or a failed delete.
 
 ## Restoring folders
 
-Menu option 6, or:
-
 ```powershell
-.\Restore-OrphanedAppxFolders.ps1 -WhatIf              # what would be restored
-.\Restore-OrphanedAppxFolders.ps1                      # restore from the newest delete log
-.\Restore-OrphanedAppxFolders.ps1 -Name 'Contoso.*'    # only some folders
+WinPkgScan restore -WhatIf              # what would be restored
+WinPkgScan restore                      # restore from the newest delete log
+WinPkgScan restore -Name 'Contoso.*'    # only some folders
 ```
 
 It reads the newest `WinPkgScan-DeleteLog-*.csv` on your Desktop or in your Downloads folder (or `-LogPath`) and puts every `Recycled` folder back where it was. A folder is skipped if something already exists at its path, or if it is no longer in the Recycle Bin. Folders removed with `-Permanent` cannot be restored. You can always restore by hand from the Recycle Bin too.
@@ -353,14 +319,33 @@ It reads the newest `WinPkgScan-DeleteLog-*.csv` on your Desktop or in your Down
 
 - Scans the current user only. Other user profiles are not checked.
 - A flagged folder is a candidate, not a confirmed orphan. Check each folder before marking it, and use the preview first.
-- Files the script cannot access are skipped, so reported sizes may be lower than actual.
-- If the installed package list cannot be read, the scanner stops instead of flagging every folder, and the remover stops without deleting.
+- Files WinPkgScan cannot access are skipped, so reported sizes may be lower than actual.
+- If the installed package list cannot be read, the scan stops instead of flagging every folder, and `delete` stops without removing anything.
 - Windows deletes a folder permanently, instead of recycling it, if it is too large for the Recycle Bin. The size limit is set per drive in the Recycle Bin's properties.
 - Close the CSV in Excel before deleting. Excel locks the file while it is open.
 
 ## Safety
 
-The scanner only reads and reports. The remover deletes only what you mark, re-checks each folder first, uses the Recycle Bin by default, and logs everything so it can be restored. Removing folders is still your decision: check before you mark a folder, and preview first. An old last-modified date is a good sign a folder is unused, but it is not proof.
+Scanning only reads and reports. `delete` removes only what you mark, checks each folder again first, uses the Recycle Bin by default, and logs everything so it can be restored. Removing folders is still your decision: check before you mark a folder, and preview first. An old last-modified date is a good sign a folder is unused, but it is not proof.
+
+## Requirements
+
+- Windows 10 or 11
+- `WinPkgScan.exe` uses the built-in Windows PowerShell 5.1. `WinPkgScan.ps1` runs in Windows PowerShell 5.1 or PowerShell 7+.
+- No administrator rights needed (they add the extra checks above)
+
+## Repository layout
+
+| Folder | What is in it |
+|---|---|
+| `src/` | `WinPkgScan.ps1`, the whole program, and `web-install.ps1`, the one-line installer. |
+| `module/` | The PowerShell Gallery module (`WinPkgScan.psd1` and `WinPkgScan.psm1`). |
+| `build/` | `build.ps1` (lint, tests, `.exe` and release zip) and the PSScriptAnalyzer settings. |
+| `tests/` | Pester tests, one file per command plus the app, installer, module and web installer. |
+| `assets/` | The icon and the images in this README. |
+| `.github/` | CI, release and Dependabot settings. |
+
+Upgrading from version 1? The old scripts and `.bat` files are now commands: `Find-OrphanedAppxFolders.ps1` is `WinPkgScan scan`, `Remove-OrphanedAppxFolders.ps1` is `delete`, `Restore-OrphanedAppxFolders.ps1` is `restore`, `Register-WinPkgScanSchedule.ps1` is `schedule`, `Install.ps1` / `Install.bat` is `install`, and `WinPkgScan-App.bat` is `WinPkgScan` with no command. Installing removes the old files.
 
 ## Development
 
@@ -368,30 +353,32 @@ Install the tools once:
 
 ```powershell
 Install-Module PSScriptAnalyzer, Pester -Scope CurrentUser -Force -SkipPublisherCheck
+Install-Module ps2exe -Scope CurrentUser    # only to build WinPkgScan.exe
 ```
 
 Run lint and tests:
 
 ```powershell
-./build.ps1                                # lint + tests
-./build.ps1 -Task Lint                     # PSScriptAnalyzer only
-./build.ps1 -Task Test                     # Pester only
-./build.ps1 -Task Package -Tag v1.9.0      # build the release zip and the module into out/
+./build/build.ps1                                # lint + tests
+./build/build.ps1 -Task Lint                     # PSScriptAnalyzer only
+./build/build.ps1 -Task Test                     # Pester only
+./build/build.ps1 -Task Exe                      # build out/WinPkgScan.exe (Windows PowerShell)
+./build/build.ps1 -Task Package -Tag v2.0.0      # build the release zip, the .exe and the module into out/
 ```
 
 - **Unit tests** mock `Get-AppxPackage` and use a fake Packages folder, so they run on any OS. Deletion is tested for real on the fake folders.
-- **Integration tests** (tag `Integration`) run only on Windows. They scan the real user packages, recycle and restore a folder through the real Recycle Bin, run the batch files, and build the app's window (`WinPkgScan-App.ps1 -SelfTest`).
-- **App tests** load the app with `-TestMode`, which defines its functions without a window, so its logic is tested on any system. On Windows, `-SelfTest` also builds the settings window, both themes, the history chart and the progress bar.
+- **Integration tests** (tag `Integration`) run only on Windows. They scan the real user packages, recycle and restore a folder through the real Recycle Bin, run `WinPkgScan.exe` when it was built, and build the app's window (`WinPkgScan.ps1 app -SelfTest`).
+- **App tests** load the program with `WinPkgScan.ps1 load`, which defines its functions without running a command, so the app's logic is tested on any system. On Windows, `app -SelfTest` also builds the settings window, both themes, the history chart and the progress bar.
 - **Installer tests** install, update and uninstall in a test folder on any system. On Windows they also check real shortcuts and a Settings > Apps entry, in test locations.
 - **Module tests** build the PowerShell Gallery module the same way the release does, import it and run its commands.
 - **Schedule tests** mock Task Scheduler on any system. On Windows they add, read back and remove a real task under a test name.
 - **Web installer tests** feed it a release zip built from the repo, and check that a wrong checksum installs nothing.
-- **CI** (`.github/workflows/ci.yml`) runs on every branch push and pull request: lint on Ubuntu, tests on Windows with PowerShell 5.1 and 7. Test results are uploaded as a build artifact.
+- **CI** (`.github/workflows/ci.yml`) runs on every branch push and pull request: lint on Ubuntu, tests on Windows with PowerShell 5.1 (with `WinPkgScan.exe` built) and 7. Test results are uploaded as a build artifact.
 - **Dependabot** (`.github/dependabot.yml`) opens a pull request when a GitHub Action used by the workflows has a new version.
 
 ### Releasing
 
-1. Update the version in the four scripts, `Install.ps1` and `Register-WinPkgScanSchedule.ps1` (the `Version:` help line and `$ScriptVersion`, or `$AppVersion` in the app), and `ModuleVersion` in `module/WinPkgScan.psd1`.
+1. Update the version in `src/WinPkgScan.ps1` (the `Version:` help line and `$ScriptVersion`) and `ModuleVersion` in `module/WinPkgScan.psd1`.
 2. Add a `## [X.Y.Z] - YYYY-MM-DD` section at the top of `CHANGELOG.md`.
 3. Merge to `main` through a pull request, with CI green.
 4. Tag and push:
@@ -403,7 +390,7 @@ Run lint and tests:
    git push origin vX.Y.Z
    ```
 
-The **Release** workflow (`.github/workflows/release.yml`) then runs the full CI. If CI passes, it builds the zip (the scripts, the installer, the batch files, the icon, README and LICENSE) and a SHA256 checksum, and publishes a GitHub Release. The release notes come from the CHANGELOG. Then it publishes the module to the PowerShell Gallery. The release fails if the tag does not match the script version or the CHANGELOG has no section for it.
+The **Release** workflow (`.github/workflows/release.yml`) then runs the full CI. If CI passes, it builds `WinPkgScan.exe`, the zip (`WinPkgScan.exe`, `WinPkgScan.ps1`, the icon, README and LICENSE) and a SHA256 checksum, and publishes a GitHub Release with the zip and the `.exe`. The release notes come from the CHANGELOG. Then it publishes the module to the PowerShell Gallery. The release fails if the tag does not match the script version or the CHANGELOG has no section for it.
 
 #### PowerShell Gallery setup (once)
 
@@ -413,7 +400,7 @@ The **Release** workflow (`.github/workflows/release.yml`) then runs the full CI
 
 Without the secret, the Gallery step is skipped with a notice and the GitHub Release still works. A version already on the Gallery is skipped, so re-running a release is safe. The key expires (365 days at most): create a new one and update the secret.
 
-Do not create the release by hand on GitHub: the workflow makes it. If one was made by hand anyway, or a release run failed, go to **Actions > Release > Run workflow**, enter the tag (e.g. `v1.9.0`), and run it. It attaches the zip and checksum to the existing release and replaces its title and notes.
+Do not create the release by hand on GitHub: the workflow makes it. If one was made by hand anyway, or a release run failed, go to **Actions > Release > Run workflow**, enter the tag (e.g. `v2.0.0`), and run it. It attaches the zip, checksum and `.exe` to the existing release and replaces its title and notes.
 
 ## License
 
