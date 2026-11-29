@@ -1,6 +1,6 @@
 @{
     RootModule           = 'WinPkgScan.psm1'
-    ModuleVersion        = '1.9.0'
+    ModuleVersion        = '2.0.0'
     GUID                 = 'b1db2dd6-a2ac-457c-accf-1bf3ebfc1b50'
     Author               = 'Louis Yvan Alcayde'
     CompanyName          = 'Louis Yvan Alcayde'
@@ -9,28 +9,16 @@
     PowerShellVersion    = '5.1'
     CompatiblePSEditions = @('Desktop', 'Core')
 
-    FunctionsToExport    = @(
-        'Find-OrphanedAppxFolders'
-        'Remove-OrphanedAppxFolders'
-        'Restore-OrphanedAppxFolders'
-        'Install-WinPkgScan'
-        'Register-WinPkgScanSchedule'
-        'Start-WinPkgScanApp'
-    )
+    FunctionsToExport    = @('Invoke-WinPkgScan')
     CmdletsToExport      = @()
     VariablesToExport    = @()
-    AliasesToExport      = @()
+    AliasesToExport      = @('WinPkgScan')
 
-    # Files in the published module. build.ps1 copies these from the repo.
+    # Files in the published module. build/build.ps1 copies them in.
     FileList             = @(
         'WinPkgScan.psd1'
         'WinPkgScan.psm1'
-        'Find-OrphanedAppxFolders.ps1'
-        'Remove-OrphanedAppxFolders.ps1'
-        'Restore-OrphanedAppxFolders.ps1'
-        'WinPkgScan-App.ps1'
-        'Install.ps1'
-        'Register-WinPkgScanSchedule.ps1'
+        'WinPkgScan.ps1'
         'WinPkgScan.ico'
         'README.md'
         'LICENSE'
@@ -41,7 +29,7 @@
             Tags         = @('Windows', 'AppX', 'MSIX', 'Cleanup', 'DiskSpace', 'Packages', 'StoreApps', 'PSEdition_Desktop', 'PSEdition_Core')
             LicenseUri   = 'https://github.com/leaurix/WinPkgScan/blob/main/LICENSE'
             ProjectUri   = 'https://github.com/leaurix/WinPkgScan'
-            IconUri      = 'https://raw.githubusercontent.com/leaurix/WinPkgScan/main/docs/icon.png'
+            IconUri      = 'https://raw.githubusercontent.com/leaurix/WinPkgScan/main/assets/icon.png'
             ReleaseNotes = 'https://github.com/leaurix/WinPkgScan/blob/main/CHANGELOG.md'
         }
     }

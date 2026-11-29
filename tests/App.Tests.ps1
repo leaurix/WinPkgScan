@@ -1,10 +1,10 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 <#
-    Pester tests for WinPkgScan-App.ps1 (the app)
+    Pester tests for "WinPkgScan app" (the app)
 
-    - Unit tests: run anywhere. The app is loaded with -TestMode, which
+    - Unit tests: run anywhere. WinPkgScan.ps1 is loaded with "load", which
       defines its functions without opening a window.
-    - Integration test (tag "Integration"): Windows only. Runs -SelfTest,
+    - Integration test (tag "Integration"): Windows only. Runs "app -SelfTest",
       which builds the real windows without showing them, and checks the
       settings window, both themes, the history chart and the progress bar.
 
@@ -17,11 +17,11 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:RepoRoot   = Split-Path -Parent $PSScriptRoot
-    $script:AppPath    = Join-Path $RepoRoot 'WinPkgScan-App.ps1'
-    $script:RemovePath = Join-Path $RepoRoot 'Remove-OrphanedAppxFolders.ps1'
+    $script:AppPath    = Join-Path $RepoRoot 'src/WinPkgScan.ps1'
+    $script:SrcFolder  = Join-Path $RepoRoot 'src'
     $script:SavedLocalAppData = $env:LOCALAPPDATA
 
-    . $script:AppPath -TestMode
+    . $script:AppPath load
 
     function New-Row {
         param([string]$Name, [string]$Category = 'Orphaned package', [double]$Size = 1, [bool]$New = $false, [string]$Notes = '',
@@ -39,25 +39,14 @@ AfterAll {
     $env:LOCALAPPDATA = $script:SavedLocalAppData
 }
 
-Describe 'App script file' {
+Describe 'App command' {
 
-    It 'parses without syntax errors' {
-        $errors = $null
-        [void][System.Management.Automation.Language.Parser]::ParseFile($AppPath, [ref]$null, [ref]$errors)
-        $errors | Should -BeNullOrEmpty
+    It 'has help' {
+        (& $AppPath help app | Out-String) | Should -Match 'WinPkgScan app'
     }
 
-    It 'has comment-based help' {
-        (Get-Help $AppPath).Synopsis | Should -Match 'WinPkgScan app'
-    }
-
-    It 'has the same version as the scanner' {
-        $pattern = 'Version:\s*(\d+\.\d+\.\d+)'
-        $appVer  = [regex]::Match((Get-Content -LiteralPath $AppPath -Raw), $pattern).Groups[1].Value
-        $varVer  = [regex]::Match((Get-Content -LiteralPath $AppPath -Raw), '\$AppVersion\s*=\s*"(\d+\.\d+\.\d+)"').Groups[1].Value
-        $scanVer = [regex]::Match((Get-Content -LiteralPath (Join-Path $RepoRoot 'Find-OrphanedAppxFolders.ps1') -Raw), $pattern).Groups[1].Value
-        $appVer | Should -Be $scanVer
-        $varVer | Should -Be $scanVer
+    It 'shows the version of WinPkgScan' {
+        $AppVersion | Should -Be $ScriptVersion
     }
 
     Context 'window layout (XAML)' {
@@ -232,24 +221,41 @@ Describe 'App logic' {
         }
     }
 
-    Context 'command lines for the scripts' {
+    Context 'command lines for the commands' {
 
         It 'quotes arguments with spaces' {
             ConvertTo-ArgumentText @('-CsvPath', 'C:\My Files\a.csv', '-NoPause') | Should -Be '-CsvPath "C:\My Files\a.csv" -NoPause'
         }
 
-        It 'runs scripts with -File and Bypass' {
-            Get-ScriptCommandLine -Script 'C:\x y\s.ps1' -Arguments @('-Csv') |
-                Should -Be '-NoProfile -ExecutionPolicy Bypass -File "C:\x y\s.ps1" -Csv'
+        It 'runs WinPkgScan.ps1 with -File and Bypass, then the command' {
+            $run = Get-WinPkgScanCommand -Folder $SrcFolder -Command 'scan' -Arguments @('-Csv')
+            $run.IsExe | Should -BeFalse
+            $run.Arguments | Should -Be ('-NoProfile -ExecutionPolicy Bypass ' + (ConvertTo-ArgumentText @('-File', $AppPath)) + ' scan -Csv')
+        }
+
+        It 'adds -STA and a hidden window when asked' {
+            $run = Get-WinPkgScanCommand -Folder $SrcFolder -Command 'app' -Sta -Hidden
+            $run.Arguments | Should -Match '-STA -WindowStyle Hidden -File'
+        }
+
+        It 'prefers WinPkgScan.exe for shortcuts, and the script for background runs' {
+            $folder = Join-Path $TestDrive 'both'
+            New-Item -ItemType Directory -Path $folder -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $folder 'WinPkgScan.exe') -Value 'x'
+            Set-Content -LiteralPath (Join-Path $folder 'WinPkgScan.ps1') -Value 'x'
+            $exe = Get-WinPkgScanCommand -Folder $folder -Command 'app' -Prefer Exe
+            $exe.IsExe | Should -BeTrue
+            $exe.FilePath | Should -Be (Join-Path $folder 'WinPkgScan.exe')
+            $exe.Arguments | Should -Be 'app'
+            (Get-WinPkgScanCommand -Folder $folder -Command 'scan').IsExe | Should -BeFalse
+            Remove-Item -LiteralPath (Join-Path $folder 'WinPkgScan.ps1')
+            (Get-WinPkgScanCommand -Folder $folder -Command 'scan').IsExe | Should -BeTrue
         }
 
         It 'keeps the app files in %LOCALAPPDATA%\WinPkgScan\app' {
             $env:LOCALAPPDATA = Join-Path $TestDrive 'L'
-            $p = Get-AppPath -ScriptFolder $RepoRoot
+            $p = Get-AppPath -ScriptFolder $SrcFolder
             $p.AppDir | Should -Be (Join-Path (Join-Path $env:LOCALAPPDATA 'WinPkgScan') 'app')
-            $p.Scanner | Should -Exist
-            $p.Remover | Should -Exist
-            $p.Restorer | Should -Exist
             $env:LOCALAPPDATA = $script:SavedLocalAppData
         }
     }
@@ -291,12 +297,9 @@ Describe 'App logic' {
 
         It 'reads the space freed from the history' {
             $h = Join-Path $TestDrive 'history.json'
-            '{"Version":1,"Scans":[{"Time":"2026-10-14 10:00"},{"Time":"2026-10-14 11:00"}],"Removals":[{"FreedMB":10.5},{"FreedMB":4}],"Restores":[{"SizeMB":2.5}]}' |
+            '{"Version":1,"Scans":[{"Time":"2026-10-14 10:00"}],"Removals":[{"FreedMB":10.5},{"FreedMB":4}],"Restores":[{"SizeMB":2.5}]}' |
                 Set-Content -LiteralPath $h
-            $s = Get-HistorySummary -Path $h
-            $s.FreedMB  | Should -Be 12
-            $s.Scans    | Should -Be 2
-            $s.LastScan | Should -Be '2026-10-14 11:00'
+            Get-FreedMB (Read-History -Path $h) | Should -Be 12
         }
     }
 
@@ -403,10 +406,10 @@ Describe 'App logic' {
 
         It 'keeps the settings and exclude list in %LOCALAPPDATA%\WinPkgScan, where the scripts read the list' {
             $env:LOCALAPPDATA = Join-Path $TestDrive 'L'
-            $p = Get-AppPath -ScriptFolder $RepoRoot
+            $p = Get-AppPath -ScriptFolder $SrcFolder
             $p.Settings | Should -Be (Join-Path (Join-Path $env:LOCALAPPDATA 'WinPkgScan') 'settings.json')
             $p.Exclude  | Should -Be (Join-Path (Join-Path $env:LOCALAPPDATA 'WinPkgScan') 'exclude.txt')
-            $p.Icon     | Should -Be (Join-Path $RepoRoot 'WinPkgScan.ico')
+            $p.Icon     | Should -Be (Join-Path (Join-Path $RepoRoot 'assets') 'WinPkgScan.ico') -Because 'a copy of the repository keeps it in assets'
             $p.Icon     | Should -Exist
             $env:LOCALAPPDATA = $script:SavedLocalAppData
         }
@@ -429,13 +432,13 @@ Describe 'App logic' {
             Test-ScheduleChanged -Old $a -New $b | Should -BeTrue
         }
 
-        It 'passes only options the schedule script has' {
+        It 'passes only options the schedule command has' {
             $s = Get-DefaultAppSetting
             $s.ScheduleFrequency = 'Weekly'
             $arguments = Get-ScheduleArgument -Setting $s
             $arguments.Day | Should -Be 'Sunday'
             $arguments.Time | Should -Be '19:00'
-            $known = (Get-Command (Join-Path $RepoRoot 'Register-WinPkgScanSchedule.ps1')).Parameters.Keys
+            $known = (Get-Command Invoke-ScheduleCommand).Parameters.Keys
             foreach ($name in $arguments.Keys) { $known | Should -Contain $name }
             $s.ScheduleFrequency = 'Off'
             (Get-ScheduleArgument -Setting $s).Keys | Should -Not -Contain 'Day'
@@ -599,9 +602,9 @@ Describe 'App logic' {
             $remove[[array]::IndexOf($remove, '-MinAgeDays') + 1] | Should -Be '14'
         }
 
-        It 'only passes options the scripts have' {
-            $scanParams   = (Get-Command (Join-Path $RepoRoot 'Find-OrphanedAppxFolders.ps1')).Parameters.Keys
-            $removeParams = (Get-Command $RemovePath).Parameters.Keys
+        It 'only passes options the commands have' {
+            $scanParams   = (Get-Command Invoke-ScanCommand).Parameters.Keys
+            $removeParams = (Get-Command Invoke-DeleteCommand).Parameters.Keys
             foreach ($a in @(Get-ScanArgument -Paths $P -Setting $S) | Where-Object { $_ -like '-*' }) { $scanParams | Should -Contain $a.TrimStart('-') }
             foreach ($a in @(Get-RemoveArgument -Paths $P -Setting $S -LogPath 'l') | Where-Object { $_ -like '-*' }) { $removeParams | Should -Contain $a.TrimStart('-') }
         }
@@ -693,7 +696,7 @@ Describe 'App logic' {
             Mock Import-Module { } -ParameterFilter { $Name -contains 'Appx' }
             Mock Get-AppxPackage { [pscustomobject]@{ PackageFamilyName = 'Microsoft.WindowsStore_8wekyb3d8bbwe' } }
             $empty = Join-Path $TestDrive 'empty.txt'; Set-Content $empty ''
-            & $RemovePath -CsvPath $csv -LogPath (Join-Path $TestDrive 'app-log.csv') -Permanent -Force -NoPause `
+            & $AppPath delete -CsvPath $csv -LogPath (Join-Path $TestDrive 'app-log.csv') -Permanent -Force -NoPause `
                 -ExcludeFile $empty -AdminChecks Off -NoHistory 6>&1 | Out-Null
             $LASTEXITCODE | Should -Be 0
             $dirs[0] | Should -Not -Exist
@@ -707,7 +710,7 @@ Describe 'App window on Windows' -Tag 'Integration' -Skip:(-not $OnWindows) {
 
     It 'builds the window and passes its self-test' {
         $exe = (Get-Process -Id $PID).Path
-        $out = & $exe -NoProfile -ExecutionPolicy Bypass -STA -File $AppPath -SelfTest 2>&1 | Out-String
+        $out = & $exe -NoProfile -ExecutionPolicy Bypass -STA -File $AppPath app -SelfTest 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $out
         $out | Should -Match 'SELFTEST OK'
     }

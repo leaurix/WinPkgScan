@@ -1,6 +1,6 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 <#
-    Pester tests for Register-WinPkgScanSchedule.ps1 (the scheduled scan)
+    Pester tests for "WinPkgScan schedule" (the scheduled scan)
 
     - Unit tests: run anywhere. The Task Scheduler commands are mocked.
     - Integration test (tag "Integration"): Windows only. Adds a real task
@@ -15,7 +15,7 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:RepoRoot     = Split-Path -Parent $PSScriptRoot
-    $script:SchedulePath = Join-Path $RepoRoot 'Register-WinPkgScanSchedule.ps1'
+    $script:WinPkgScan   = Join-Path $RepoRoot 'src/WinPkgScan.ps1'
     $script:SavedLocalAppData = $env:LOCALAPPDATA
 
     # The ScheduledTasks commands only exist on Windows. Pester can only mock
@@ -42,7 +42,7 @@ BeforeAll {
         param([hashtable]$Params = @{})
         $Params['NoPause'] = $true
         if (-not $Params.ContainsKey('TaskName')) { $Params['TaskName'] = 'WinPkgScan unit test' }
-        $output = @(& $script:SchedulePath @Params 6>&1)
+        $output = @(& $script:WinPkgScan schedule @Params 6>&1)
         $code = $LASTEXITCODE
         [pscustomobject]@{
             ExitCode = $code
@@ -58,23 +58,10 @@ AfterAll {
     $env:LOCALAPPDATA = $script:SavedLocalAppData
 }
 
-Describe 'Schedule script file' {
+Describe 'Schedule command' {
 
-    It 'parses without syntax errors' {
-        $errors = $null
-        [void][System.Management.Automation.Language.Parser]::ParseFile($SchedulePath, [ref]$null, [ref]$errors)
-        $errors | Should -BeNullOrEmpty
-    }
-
-    It 'has comment-based help' {
-        (Get-Help $SchedulePath).Synopsis | Should -Match 'scheduled'
-    }
-
-    It 'has the same version as the scanner' {
-        $pattern = '\$ScriptVersion\s*=\s*"(\d+\.\d+\.\d+)"'
-        $mine = [regex]::Match((Get-Content -LiteralPath $SchedulePath -Raw), $pattern).Groups[1].Value
-        $scan = [regex]::Match((Get-Content -LiteralPath (Join-Path $RepoRoot 'Find-OrphanedAppxFolders.ps1') -Raw), $pattern).Groups[1].Value
-        $mine | Should -Be $scan
+    It 'has help' {
+        (& $WinPkgScan help schedule | Out-String) | Should -Match 'scheduled'
     }
 }
 
@@ -98,11 +85,11 @@ Describe 'Scheduling (mocked Task Scheduler)' {
         $env:LOCALAPPDATA = $script:SavedLocalAppData
     }
 
-    It 'adds a weekly scan that runs the scanner with notifications into the app folder' {
+    It 'adds a weekly scan that runs "WinPkgScan scan" with notifications into the app folder' {
         $r = Invoke-Schedule @{ Frequency = 'Weekly'; Day = 'Friday'; Time = '7:30' }
         $r.ExitCode | Should -Be 0 -Because $r.Text
         Should -Invoke New-ScheduledTaskAction -Times 1 -Exactly -ParameterFilter {
-            $Argument -match 'Find-OrphanedAppxFolders\.ps1' -and $Argument -match '-Notify' -and $Argument -match '-NoPause' -and
+            $Argument -match 'WinPkgScan\.ps1"? scan ' -and $Argument -match '-Notify' -and $Argument -match '-NoPause' -and
             $Argument -match ([regex]::Escape((Join-Path (Join-Path $env:LOCALAPPDATA 'WinPkgScan') 'app')))
         }
         Should -Invoke New-ScheduledTaskTrigger -Times 1 -Exactly -ParameterFilter { $Weekly -and $DaysOfWeek -contains 'Friday' -and $At.ToString('HH:mm') -eq '07:30' }

@@ -1,23 +1,24 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 <#
-    Pester tests for Restore-OrphanedAppxFolders.ps1 and WinPkgScan.bat
+    Pester tests for "WinPkgScan restore" and the command line
 
-    - Unit tests: run anywhere. Finding and reading the delete log.
+    - Unit tests: run anywhere. Finding and reading the delete log, and the
+      commands of WinPkgScan.ps1.
     - Integration tests (tag "Integration"): Windows only. A real round trip
-      through the Recycle Bin, and the WinPkgScan.bat direct commands.
+      through the Recycle Bin, and WinPkgScan.exe when out/WinPkgScan.exe
+      was built (build/build.ps1 -Task Exe).
 
     Run:  Invoke-Pester ./tests
 #>
 
 BeforeDiscovery {
     $script:OnWindows = [Environment]::OSVersion.Platform -eq 'Win32NT'
+    $script:HasExe    = $OnWindows -and (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'out/WinPkgScan.exe'))
 }
 
 BeforeAll {
     $script:RepoRoot    = Split-Path -Parent $PSScriptRoot
-    $script:RestorePath = Join-Path $RepoRoot 'Restore-OrphanedAppxFolders.ps1'
-    $script:RemovePath  = Join-Path $RepoRoot 'Remove-OrphanedAppxFolders.ps1'
-    $script:MenuPath    = Join-Path $RepoRoot 'WinPkgScan.bat'
+    $script:WinPkgScan  = Join-Path $RepoRoot 'src/WinPkgScan.ps1'
     $script:SavedLocalAppData = $env:LOCALAPPDATA
 
     $script:EmptyExclude = Join-Path $TestDrive 'empty.exclude.txt'
@@ -53,7 +54,7 @@ BeforeAll {
         if (-not $Params.ContainsKey('NoHistory')) { $Params['NoHistory'] = $true }
         # Join the lines ourselves: Out-String in Windows PowerShell 5.1 wraps
         # long lines at the console width, which would split long paths.
-        $out  = (& $script:RestorePath @Params 6>&1 | ForEach-Object { "$_" }) -join "`n"
+        $out  = (& $script:WinPkgScan restore @Params 6>&1 | ForEach-Object { "$_" }) -join "`n"
         return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $out }
     }
 }
@@ -62,20 +63,12 @@ AfterAll {
     $env:LOCALAPPDATA = $script:SavedLocalAppData
 }
 
-Describe 'Restore script file' {
+Describe 'Restore command' {
 
-    It 'parses without syntax errors' {
-        $errors = $null
-        [void][System.Management.Automation.Language.Parser]::ParseFile($RestorePath, [ref]$null, [ref]$errors)
-        $errors | Should -BeNullOrEmpty
-    }
-
-    It 'has comment-based help' {
-        (Get-Help $RestorePath).Synopsis | Should -Match 'Recycle Bin'
-    }
-
-    It 'supports -WhatIf' {
-        (Get-Command $RestorePath).Parameters.Keys | Should -Contain 'WhatIf'
+    It 'has help, with -WhatIf' {
+        $help = & $WinPkgScan help restore | Out-String
+        $help | Should -Match 'Recycle Bin'
+        $help | Should -Match '-WhatIf'
     }
 }
 
@@ -149,7 +142,7 @@ Describe 'Restore on Windows: Recycle Bin round trip' -Tag 'Integration' -Skip:(
         [pscustomobject]@{ Delete = 'Yes'; FolderName = $Name; FullPath = $Dir } |
             Export-Csv -LiteralPath $csv -NoTypeInformation -Encoding UTF8
         $script:Log = Join-Path $WorkDir 'WinPkgScan-DeleteLog-20261008-100000.csv'
-        & $RemovePath -CsvPath $csv -LogPath $Log -Force -NoPause -ExcludeFile $EmptyExclude -AdminChecks Off -NoHistory 6>&1 | Out-Null
+        & $WinPkgScan delete -CsvPath $csv -LogPath $Log -Force -NoPause -ExcludeFile $EmptyExclude -AdminChecks Off -NoHistory 6>&1 | Out-Null
     }
 
     AfterEach {
@@ -187,26 +180,46 @@ Describe 'Restore on Windows: Recycle Bin round trip' -Tag 'Integration' -Skip:(
     }
 }
 
-Describe 'WinPkgScan.bat direct commands on Windows' -Tag 'Integration' -Skip:(-not $OnWindows) {
+Describe 'WinPkgScan commands' {
 
     It 'rejects an unknown command with exit code 2' {
-        & $MenuPath bogus | Out-Null
+        & $WinPkgScan bogus 6>&1 | Out-Null
         $LASTEXITCODE | Should -Be 2
     }
 
+    It 'prints its version with "version"' {
+        (& $WinPkgScan version | Out-String) | Should -Match 'WinPkgScan \d+\.\d+\.\d+'
+    }
+
+    It 'lists the commands with "help"' {
+        $help = & $WinPkgScan help | Out-String
+        foreach ($name in 'scan', 'delete', 'restore', 'schedule', 'install', 'uninstall', 'help', 'version') {
+            $help | Should -Match "(?m)^\s+$name\s"
+        }
+    }
+}
+
+Describe 'WinPkgScan.exe' -Tag 'Integration' -Skip:(-not $HasExe) {
+
+    BeforeAll {
+        $script:Exe = Join-Path (Split-Path -Parent $PSScriptRoot) 'out/WinPkgScan.exe'
+    }
+
+    It 'rejects an unknown command with exit code 2' {
+        & $Exe bogus | Out-Null
+        $LASTEXITCODE | Should -Be 2
+    }
+
+    It 'prints the same version as the script' {
+        $version = [regex]::Match((& $WinPkgScan version | Out-String), '\d+\.\d+\.\d+').Value
+        (& $Exe version | Out-String) | Should -Match ([regex]::Escape("WinPkgScan $version"))
+    }
+
     It 'scans with "scan"' {
-        $report = Join-Path $TestDrive 'menu-scan.txt'
-        & $MenuPath scan -NoHistory -ReportPath $report | Out-Null
+        $report = Join-Path $TestDrive 'exe-scan.txt'
+        & $Exe scan -Csv -Html -NoPause -NoHistory -ReportPath $report | Out-Null
         $LASTEXITCODE | Should -Be 0
         [System.IO.Path]::ChangeExtension($report, '.csv') | Should -Exist
         [System.IO.Path]::ChangeExtension($report, '.html') | Should -Exist
-    }
-
-    It 'previews with "preview" without deleting anything' {
-        $report = Join-Path $TestDrive 'menu-prev.txt'
-        & $MenuPath scan -NoHistory -ReportPath $report | Out-Null
-        $csv = [System.IO.Path]::ChangeExtension($report, '.csv')
-        & $MenuPath preview -CsvPath $csv -LogPath (Join-Path $TestDrive 'menu-log.csv') | Out-Null
-        $LASTEXITCODE | Should -Be 0
     }
 }

@@ -28,7 +28,7 @@ jobs:
 
       - name: Run lint
         shell: pwsh
-        run: ./build.ps1 -Task Lint
+        run: ./build/build.ps1 -Task Lint
 
   test:
     name: Test (${{ matrix.name }})
@@ -48,14 +48,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Pester
+      - name: Install Pester and ps2exe
         run: |
           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
           Set-PSRepository PSGallery -InstallationPolicy Trusted
           Install-Module Pester -MinimumVersion 5.5.0 -Scope CurrentUser -Force -SkipPublisherCheck
+          Install-Module ps2exe -Scope CurrentUser -Force
+
+      # Builds out/WinPkgScan.exe (ps2exe needs Windows PowerShell), so the
+      # tests also check the .exe.
+      - name: Build WinPkgScan.exe
+        if: matrix.shell == 'powershell'
+        run: ./build/build.ps1 -Task Exe
 
       - name: Run tests (unit + Windows integration)
-        run: ./build.ps1 -Task Test
+        run: ./build/build.ps1 -Task Test
 
       - name: Upload test results
         if: always()
