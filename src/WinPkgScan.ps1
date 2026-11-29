@@ -152,6 +152,9 @@ function ConvertTo-CommandArgument {
     # Matches the options given after the command name to the command's
     # parameters. Passing them on as they are would lose switch values such
     # as -Csv:$false, so names and values are paired up here.
+    # A switch can be followed by its value as a separate item: PowerShell
+    # does that for -Csv:$false, and WinPkgScan.exe (PS2EXE) passes every
+    # switch as "-Csv", $true.
     param([string]$Command, [string]$Name, [object[]]$Arguments)
     $meta = (Get-Command $Name).Parameters
     $named = @{}
@@ -172,7 +175,7 @@ function ConvertTo-CommandArgument {
             $p = $found[0]
             if ($p.SwitchParameter) {
                 if ($inline -ne '') { $named[$p.Name] = [bool]::Parse(($inline -replace '^\$', '')) }
-                elseif ($hasInline -and $i -lt $Arguments.Count -and
+                elseif ($i -lt $Arguments.Count -and
                         ($Arguments[$i] -is [bool] -or $Arguments[$i] -is [System.Management.Automation.SwitchParameter])) {
                     $named[$p.Name] = [bool]$Arguments[$i]
                     $i++

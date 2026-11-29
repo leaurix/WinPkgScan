@@ -191,6 +191,38 @@ Describe 'WinPkgScan commands' {
         (& $WinPkgScan version | Out-String) | Should -Match 'WinPkgScan \d+\.\d+\.\d+'
     }
 
+    It 'reads options the way WinPkgScan.exe passes them' {
+        # PS2EXE runs the script in its own runspace and passes each switch
+        # as a parameter with no value, which arrives as "-Csv", $true.
+        $saved = $env:LOCALAPPDATA
+        $rs = [runspacefactory]::CreateRunspace()
+        try {
+            $env:LOCALAPPDATA = Join-Path $TestDrive 'exe-style'
+            New-Item -ItemType Directory -Path (Join-Path $env:LOCALAPPDATA 'Packages/Contoso.Old_abc123def4567') -Force | Out-Null
+            $exclude = Join-Path $TestDrive 'exe-style-exclude.txt'
+            Set-Content -LiteralPath $exclude -Value '# none'
+            $report = Join-Path $TestDrive 'exe-style.txt'
+            $rs.Open()
+            $ps = [powershell]::Create()
+            $ps.Runspace = $rs
+            [void]$ps.AddScript('function global:Get-AppxPackage { param($PackageTypeFilter) [pscustomobject]@{ PackageFamilyName = ''Microsoft.WindowsStore_8wekyb3d8bbwe'' } }')
+            [void]$ps.Invoke()
+            $ps.Commands.Clear()
+            [void]$ps.AddScript((Get-Content -LiteralPath $WinPkgScan -Raw)).AddArgument('scan')
+            foreach ($name in 'Csv', 'Html', 'NoPause', 'NoHistory') { [void]$ps.AddParameter($name) }
+            [void]$ps.AddParameter('ExcludeFile', $exclude).AddParameter('ReportPath', $report)
+            [void]$ps.Invoke()
+            @($ps.Streams.Error) | Should -BeNullOrEmpty
+            [System.IO.Path]::ChangeExtension($report, '.csv') | Should -Exist
+            [System.IO.Path]::ChangeExtension($report, '.html') | Should -Exist
+            @(Import-Csv -LiteralPath ([System.IO.Path]::ChangeExtension($report, '.csv'))).FolderName | Should -Contain 'Contoso.Old_abc123def4567'
+        }
+        finally {
+            $rs.Dispose()
+            $env:LOCALAPPDATA = $saved
+        }
+    }
+
     It 'lists the commands with "help"' {
         $help = & $WinPkgScan help | Out-String
         foreach ($name in 'scan', 'delete', 'restore', 'schedule', 'install', 'uninstall', 'help', 'version') {
